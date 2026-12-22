@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 const User = require('../models/User');
 
@@ -13,16 +14,39 @@ const safeUser = (user) => ({
 
 const validId = (id) => mongoose.isValidObjectId(id);
 
-// Get all users (admin only)
+const validEmail = (email) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+// Get all users with pagination (admin only)
+// Includes both active and inactive users.
 exports.getAllUsers = async (req, res) => {
   try {
-    const users = await User.find()
-      .select('name emailNormalized role active createdAt updatedAt');
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+
+    const limit = Math.min(
+      100,
+      Math.max(1, parseInt(req.query.limit, 10) || 10)
+    );
+
+    const skip = (page - 1) * limit;
+
+    const [users, totalUsers] = await Promise.all([
+      User.find()
+        .select('name emailNormalized role active createdAt updatedAt')
+        .skip(skip)
+        .limit(limit),
+      User.countDocuments()
+    ]);
 
     return res.status(200).json({
       data: {
         users: users.map(safeUser),
-        count: users.length
+        pagination: {
+          currentPage: page,
+          limit,
+          totalUsers,
+          totalPages: Math.ceil(totalUsers / limit)
+        }
       }
     });
   } catch (error) {
@@ -35,7 +59,7 @@ exports.getAllUsers = async (req, res) => {
   }
 };
 
-// Get one user (admin only under the agreed API contract)
+// Get one user (admin only)
 exports.getUserById = async (req, res) => {
   try {
     if (!validId(req.params.id)) {
@@ -58,7 +82,9 @@ exports.getUserById = async (req, res) => {
       });
     }
 
-    return res.status(200).json({ data: safeUser(user) });
+    return res.status(200).json({
+      data: safeUser(user)
+    });
   } catch (error) {
     return res.status(500).json({
       error: {
@@ -79,7 +105,8 @@ exports.createUser = async (req, res) => {
       !name.trim() ||
       typeof email !== 'string' ||
       !email.trim() ||
-      typeof password !== 'string'
+      typeof password !== 'string' ||
+      !password
     ) {
       return res.status(400).json({
         error: {
@@ -89,11 +116,14 @@ exports.createUser = async (req, res) => {
       });
     }
 
-    if (password.length < 8 || password.length > 72) {
+    if (
+      password.length < 8 ||
+      Buffer.byteLength(password, 'utf8') > 72
+    ) {
       return res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Password must be between 8 and 72 characters.'
+          message: 'Password must be between 8 and 72 bytes.'
         }
       });
     }
@@ -108,6 +138,15 @@ exports.createUser = async (req, res) => {
     }
 
     const emailNormalized = email.trim().toLowerCase();
+
+    if (!validEmail(emailNormalized)) {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Please provide a valid email address.'
+        }
+      });
+    }
 
     const existingUser = await User.findOne({ emailNormalized });
 
@@ -128,7 +167,9 @@ exports.createUser = async (req, res) => {
     });
 
     return res.status(201).json({
-      data: { user: safeUser(user) }
+      data: {
+        user: safeUser(user)
+      }
     });
   } catch (error) {
     if (error.code === 11000) {
@@ -163,6 +204,21 @@ exports.updateUser = async (req, res) => {
   try {
     const { id } = req.params;
     const { name, role, active } = req.body;
+
+    const allowedFields = ['name', 'role', 'active'];
+
+    const unknownFields = Object.keys(req.body).filter(
+      field => !allowedFields.includes(field)
+    );
+
+    if (unknownFields.length > 0) {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Unknown or protected update fields.'
+        }
+      });
+    }
 
     if (!validId(id)) {
       return res.status(400).json({
@@ -226,11 +282,28 @@ exports.updateUser = async (req, res) => {
       });
     }
 
+    // Prevent users from changing their own role.
+    if (
+      req.user.id === id &&
+      role !== undefined &&
+      role !== existingUser.role
+    ) {
+      return res.status(403).json({
+        error: {
+          code: 'FORBIDDEN',
+          message: 'You cannot change your own role.'
+        }
+      });
+    }
+
+    // Protect the last active administrator.
     const removingAdmin =
       existingUser.role === 'admin' &&
       existingUser.active &&
-      (role !== undefined && role !== 'admin' ||
-       active === false);
+      (
+        (role !== undefined && role !== 'admin') ||
+        active === false
+      );
 
     if (removingAdmin) {
       const activeAdminCount = await User.countDocuments({
@@ -248,20 +321,6 @@ exports.updateUser = async (req, res) => {
       }
     }
 
-    // Prevent an admin from changing their own role.
-    if (
-      req.user.id === id &&
-      role !== undefined &&
-      role !== existingUser.role
-    ) {
-      return res.status(403).json({
-        error: {
-          code: 'FORBIDDEN',
-          message: 'You cannot change your own role.'
-        }
-      });
-    }
-
     const updates = {};
 
     if (name !== undefined) updates.name = name.trim();
@@ -274,7 +333,9 @@ exports.updateUser = async (req, res) => {
     });
 
     return res.status(200).json({
-      data: { user: safeUser(user) }
+      data: {
+        user: safeUser(user)
+      }
     });
   } catch (error) {
     if (error.name === 'ValidationError') {
@@ -295,7 +356,7 @@ exports.updateUser = async (req, res) => {
   }
 };
 
-// Deactivate user (admin only)
+// Deactivate user (soft delete, admin only)
 exports.deactivateUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -343,7 +404,9 @@ exports.deactivateUser = async (req, res) => {
     );
 
     return res.status(200).json({
-      data: { user: safeUser(user) }
+      data: {
+        user: safeUser(user)
+      }
     });
   } catch (error) {
     return res.status(500).json({

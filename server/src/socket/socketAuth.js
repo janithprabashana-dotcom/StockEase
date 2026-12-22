@@ -1,3 +1,4 @@
+
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
@@ -7,6 +8,10 @@ const socketAuth = async (socket, next) => {
 
     if (!token) {
       return next(new Error('Authentication required.'));
+    }
+
+    if (!process.env.JWT_SECRET) {
+      return next(new Error('Server authentication is not configured.'));
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
@@ -22,9 +27,9 @@ const socketAuth = async (socket, next) => {
       role: user.role
     };
 
-    next();
+    return next();
   } catch (error) {
-    next(new Error('Invalid or expired token.'));
+    return next(new Error('Invalid or expired token.'));
   }
 };
 

@@ -43,11 +43,13 @@ exports.register = async (req, res) => {
       });
     }
 
-    if (password.length < 8 || password.length > 72) {
+    const passwordBytes = Buffer.byteLength(password, 'utf8');
+
+    if (passwordBytes < 8 || passwordBytes > 72) {
       return res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Password must be between 8 and 72 characters.'
+          message: 'Password must be between 8 and 72 bytes.'
         }
       });
     }

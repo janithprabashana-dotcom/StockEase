@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 
 const express = require('express');
@@ -18,19 +19,45 @@ const server = http.createServer(app);
 // Socket.IO setup
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: process.env.CLIENT_URL || 'http://localhost:5173',
     methods: ['GET', 'POST']
   }
 });
 
+// Authenticate every Socket.IO connection
 io.use(socketAuth);
 
-io.on('connection', (socket) => {
-  console.log(`Authenticated socket connected: ${socket.user.id}`);
+// Authenticated connections and protected room membership
+io.on('connection', async (socket) => {
+  try {
+    const { id, role } = socket.user;
 
-  socket.on('disconnect', () => {
-    console.log(`Socket disconnected: ${socket.user.id}`);
-  });
+    // Join the authenticated user's private room
+    await socket.join(`user:${id}`);
+
+    // Join the authenticated user's role room
+    await socket.join(`role:${role}`);
+
+    // Verify room membership during development
+    if (process.env.NODE_ENV === 'development') {
+      console.log('Authenticated socket connected:', {
+        userId: id,
+        role: role,
+        socketId: socket.id,
+        rooms: [...socket.rooms]
+      });
+    }
+
+    socket.on('disconnect', (reason) => {
+      console.log(
+        `Socket disconnected: ${id}. Reason: ${reason}`
+      );
+    });
+
+  } catch (error) {
+    console.error('Socket room setup failed:', error.message);
+    socket.disconnect(true);
+  }
 });
 
 // Security and middleware

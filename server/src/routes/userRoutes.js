@@ -1,3 +1,4 @@
+
 const express = require('express');
 const router = express.Router();
 
@@ -5,7 +6,8 @@ const {
   getAllUsers,
   getUserById,
   createUser,
-  updateUser
+  updateUser,
+  deactivateUser
 } = require('../controllers/userController');
 
 const authenticateJWT = require('../middleware/authenticateJWT');
@@ -19,5 +21,6 @@ router.get('/', requireRole('admin'), getAllUsers);
 router.get('/:id', requireRole('admin'), getUserById);
 router.post('/', requireRole('admin'), createUser);
 router.patch('/:id', requireRole('admin'), updateUser);
+router.delete('/:id', requireRole('admin'), deactivateUser);
 
 module.exports = router;
