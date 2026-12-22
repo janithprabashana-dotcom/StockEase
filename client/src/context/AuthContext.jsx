@@ -7,6 +7,10 @@ import {
 } from 'react';
 
 import api from '../services/api';
+import {
+  connectSocket,
+  disconnectSocket
+} from '../services/socket';
 
 const AuthContext = createContext(null);
 
@@ -19,15 +23,19 @@ export function AuthProvider({ children }) {
       const token = localStorage.getItem('stockease_token');
 
       if (!token) {
+        disconnectSocket();
         setLoading(false);
         return;
       }
 
       try {
         const response = await api.get('/auth/me');
+
         setUser(response.data);
+        connectSocket(token);
       } catch {
         localStorage.removeItem('stockease_token');
+        disconnectSocket();
         setUser(null);
       } finally {
         setLoading(false);
@@ -48,6 +56,8 @@ export function AuthProvider({ children }) {
     localStorage.setItem('stockease_token', token);
     setUser(loggedInUser);
 
+    connectSocket(token);
+
     return loggedInUser;
   };
 
@@ -62,6 +72,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    disconnectSocket();
     localStorage.removeItem('stockease_token');
     setUser(null);
   };
@@ -83,7 +94,7 @@ export function AuthProvider({ children }) {
 }
 
 // useAuth is a custom hook, not a component.
- // eslint-disable-next-line react-refresh/only-export-components
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
 
