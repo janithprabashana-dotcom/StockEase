@@ -17,8 +17,7 @@ const validId = (id) => mongoose.isValidObjectId(id);
 const validEmail = (email) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-// Get all users with pagination (admin only)
-// Includes both active and inactive users.
+// Get all users with pagination (admin only).
 exports.getAllUsers = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -49,7 +48,7 @@ exports.getAllUsers = async (req, res) => {
         }
       }
     });
-  } catch (error) {
+  } catch (_error) {
     return res.status(500).json({
       error: {
         code: 'INTERNAL_ERROR',
@@ -59,7 +58,7 @@ exports.getAllUsers = async (req, res) => {
   }
 };
 
-// Get one user (admin only)
+// Get one user (admin only).
 exports.getUserById = async (req, res) => {
   try {
     if (!validId(req.params.id)) {
@@ -85,7 +84,7 @@ exports.getUserById = async (req, res) => {
     return res.status(200).json({
       data: safeUser(user)
     });
-  } catch (error) {
+  } catch (_error) {
     return res.status(500).json({
       error: {
         code: 'INTERNAL_ERROR',
@@ -95,7 +94,7 @@ exports.getUserById = async (req, res) => {
   }
 };
 
-// Create a user (admin only)
+// Create a user (admin only).
 exports.createUser = async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
@@ -199,7 +198,7 @@ exports.createUser = async (req, res) => {
   }
 };
 
-// Update user (admin only)
+// Update user (admin only).
 exports.updateUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -208,7 +207,7 @@ exports.updateUser = async (req, res) => {
     const allowedFields = ['name', 'role', 'active'];
 
     const unknownFields = Object.keys(req.body).filter(
-      field => !allowedFields.includes(field)
+      (field) => !allowedFields.includes(field)
     );
 
     if (unknownFields.length > 0) {
@@ -242,9 +241,10 @@ exports.updateUser = async (req, res) => {
       });
     }
 
-    if (name !== undefined && (
-      typeof name !== 'string' || !name.trim()
-    )) {
+    if (
+      name !== undefined &&
+      (typeof name !== 'string' || !name.trim())
+    ) {
       return res.status(400).json({
         error: {
           code: 'VALIDATION_ERROR',
@@ -315,7 +315,8 @@ exports.updateUser = async (req, res) => {
         return res.status(400).json({
           error: {
             code: 'LAST_ADMIN',
-            message: 'The last active admin cannot be demoted or deactivated.'
+            message:
+              'The last active admin cannot be demoted or deactivated.'
           }
         });
       }
@@ -356,7 +357,7 @@ exports.updateUser = async (req, res) => {
   }
 };
 
-// Deactivate user (soft delete, admin only)
+// Deactivate user (soft delete, admin only).
 exports.deactivateUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -408,7 +409,7 @@ exports.deactivateUser = async (req, res) => {
         user: safeUser(user)
       }
     });
-  } catch (error) {
+  } catch (_error) {
     return res.status(500).json({
       error: {
         code: 'INTERNAL_ERROR',

@@ -47,7 +47,7 @@ const authenticateJWT = async (req, res, next) => {
 
     next();
 
-  } catch (error) {
+  } catch (_error) {
     return res.status(401).json({
       error: {
         code: 'UNAUTHORIZED',

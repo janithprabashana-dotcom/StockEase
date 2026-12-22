@@ -26,7 +26,7 @@ export function AuthProvider({ children }) {
       try {
         const response = await api.get('/auth/me');
         setUser(response.data);
-      } catch (error) {
+      } catch {
         localStorage.removeItem('stockease_token');
         setUser(null);
       } finally {
@@ -82,6 +82,8 @@ export function AuthProvider({ children }) {
   );
 }
 
+// useAuth is a custom hook, not a component.
+ // eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
 

@@ -28,7 +28,7 @@ const socketAuth = async (socket, next) => {
     };
 
     return next();
-  } catch (error) {
+  } catch (_error) {
     return next(new Error('Invalid or expired token.'));
   }
 };

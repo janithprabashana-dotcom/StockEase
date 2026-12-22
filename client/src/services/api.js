@@ -20,14 +20,14 @@ async function apiRequest(endpoint, options = {}) {
       headers
     });
 
-    // Handle successful responses with no content
+    // Handle successful responses with no content.
     if (response.status === 204) {
       return {};
     }
 
     const result = await response.json().catch(() => ({}));
 
-    // Handle API errors
+    // Handle API errors.
     if (!response.ok) {
       throw new Error(
         result.error?.message ||
@@ -36,12 +36,12 @@ async function apiRequest(endpoint, options = {}) {
     }
 
     return result;
-
   } catch (error) {
-    // Handle server connection errors
+    // Handle server connection errors while preserving the original cause.
     if (error instanceof TypeError) {
       throw new Error(
-        'Unable to connect to the server. Please try again.'
+        'Unable to connect to the server. Please try again.',
+        { cause: error }
       );
     }
 
