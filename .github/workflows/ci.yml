@@ -18,6 +18,10 @@ jobs:
     name: Lint, Test and Build
     runs-on: ubuntu-latest
 
+    env:
+      JWT_SECRET: stockease-ci-test-secret-only
+      NODE_ENV: test
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
