@@ -39,12 +39,7 @@ const lowStockItems = [
   { name: 'Keyboard', category: 'Accessories', stock: 9, status: 'Low Stock' },
 ];
 
-const recentOrders = [
-  { id: '#ORD-1042', customer: 'Customer A', date: 'Dec 22, 2026', amount: 'Rs. 24,500', status: 'Completed' },
-  { id: '#ORD-1041', customer: 'Customer B', date: 'Dec 22, 2026', amount: 'Rs. 12,800', status: 'Processing' },
-  { id: '#ORD-1040', customer: 'Customer C', date: 'Dec 21, 2026', amount: 'Rs. 8,400', status: 'Pending' },
-  { id: '#ORD-1039', customer: 'Customer D', date: 'Dec 21, 2026', amount: 'Rs. 31,200', status: 'Completed' },
-];
+
 
 const activities = [
   { icon: '＋', title: 'New stock received', detail: 'Sample inventory activity', time: 'Recently', color: 'blue' },
@@ -197,6 +192,7 @@ function Dashboard() {
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState('');
 
+  // Used by the Refresh button
   const loadOrders = async () => {
     try {
       setLoadingOrders(true);
@@ -218,8 +214,40 @@ function Dashboard() {
     }
   };
 
+  // Load orders when the user's role is available
   useEffect(() => {
-    loadOrders();
+    let cancelled = false;
+
+    const fetchOrders = async () => {
+      try {
+        const response =
+          user?.role === 'customer'
+            ? await orderService.getMyOrders()
+            : await orderService.getAllOrders();
+
+        if (!cancelled) {
+          setOrders(response.data.data || []);
+          setOrdersError('');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setOrdersError(
+            error.response?.data?.error?.message ||
+            'Unable to load orders. Please try again.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingOrders(false);
+        }
+      }
+    };
+
+    fetchOrders();
+
+    return () => {
+      cancelled = true;
+    };
   }, [user?.role]);
 
   const formatDate = (date) => {
