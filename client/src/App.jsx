@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import orderService from './services/orderService';
@@ -431,6 +431,16 @@ function Placeholder({ title }) {
   );
 }
 
+function OrdersRedirect() {
+  const { user } = useAuth();
+
+  if (user?.role === 'customer') {
+    return <Navigate to="/my-orders" replace />;
+  }
+
+  return <Navigate to="/staff/orders" replace />;
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -443,7 +453,7 @@ function App() {
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/products" element={<Placeholder title="Products" />} />
-              <Route path="/orders" element={<Placeholder title="Orders" />} />
+              <Route path="/orders" element={<OrdersRedirect />} />
               <Route path="/checkout" element={<Checkout />} />
               <Route path="/my-orders" element={<MyOrders />} />
               <Route path="/profile" element={<Profile />} />
