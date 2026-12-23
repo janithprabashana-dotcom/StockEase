@@ -454,9 +454,12 @@ function App() {
               <Route path="/" element={<Dashboard />} />
               <Route path="/products" element={<Placeholder title="Products" />} />
               <Route path="/orders" element={<OrdersRedirect />} />
+              <Route path="/profile" element={<Profile />} />
+            </Route>
+
+            <Route element={<ProtectedRoute allowedRoles={['customer']} />}>
               <Route path="/checkout" element={<Checkout />} />
               <Route path="/my-orders" element={<MyOrders />} />
-              <Route path="/profile" element={<Profile />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={['staff', 'admin']} />}>
