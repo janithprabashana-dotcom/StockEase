@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -13,6 +12,9 @@ function AppShell({ children }) {
     '/': 'Dashboard',
     '/products': 'Products',
     '/orders': 'Orders',
+    '/checkout': 'Place Order',
+    '/my-orders': 'My Orders',
+    '/staff/orders': 'Manage Orders',
     '/profile': 'My Profile',
     '/admin/users': 'User Management',
   };

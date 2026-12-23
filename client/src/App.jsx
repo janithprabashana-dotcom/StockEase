@@ -1,5 +1,4 @@
-
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import orderService from './services/orderService';
@@ -14,8 +13,12 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Profile from './pages/Profile';
 import UserManagement from './pages/UserManagement';
+import Checkout from './pages/Checkout';
+import MyOrders from './pages/MyOrders';
+import StaffOrders from './pages/StaffOrders';
 
 import './App.css';
+import './styles/orders.css';
 
 const inventoryData = [
   { month: 'Jan', stock: 38, sales: 25 },
@@ -38,8 +41,6 @@ const lowStockItems = [
   { name: 'Laptop Stand', category: 'Office Equipment', stock: 3, status: 'Critical' },
   { name: 'Keyboard', category: 'Accessories', stock: 9, status: 'Low Stock' },
 ];
-
-
 
 const activities = [
   { icon: '＋', title: 'New stock received', detail: 'Sample inventory activity', time: 'Recently', color: 'blue' },
@@ -184,7 +185,6 @@ function StockDonut() {
   );
 }
 
-
 function Dashboard() {
   const { user } = useAuth();
 
@@ -192,7 +192,6 @@ function Dashboard() {
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState('');
 
-  // Used by the Refresh button
   const loadOrders = async () => {
     try {
       setLoadingOrders(true);
@@ -203,7 +202,7 @@ function Dashboard() {
           ? await orderService.getMyOrders()
           : await orderService.getAllOrders();
 
-      setOrders(response.data.data || []);
+      setOrders(response.data || []);
     } catch (error) {
       setOrdersError(
         error.response?.data?.error?.message ||
@@ -214,7 +213,6 @@ function Dashboard() {
     }
   };
 
-  // Load orders when the user's role is available
   useEffect(() => {
     let cancelled = false;
 
@@ -226,7 +224,7 @@ function Dashboard() {
             : await orderService.getAllOrders();
 
         if (!cancelled) {
-          setOrders(response.data.data || []);
+          setOrders(response.data || []);
           setOrdersError('');
         }
       } catch (error) {
@@ -425,13 +423,22 @@ function Dashboard() {
   );
 }
 
-
 function Placeholder({ title }) {
   return (
     <Card title={title}>
       <p>This section will be connected when its module is integrated.</p>
     </Card>
   );
+}
+
+function OrdersRedirect() {
+  const { user } = useAuth();
+
+  if (user?.role === 'customer') {
+    return <Navigate to="/my-orders" replace />;
+  }
+
+  return <Navigate to="/staff/orders" replace />;
 }
 
 function App() {
@@ -446,8 +453,17 @@ function App() {
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/products" element={<Placeholder title="Products" />} />
-              <Route path="/orders" element={<Placeholder title="Orders" />} />
+              <Route path="/orders" element={<OrdersRedirect />} />
               <Route path="/profile" element={<Profile />} />
+            </Route>
+
+            <Route element={<ProtectedRoute allowedRoles={['customer']} />}>
+              <Route path="/checkout" element={<Checkout />} />
+              <Route path="/my-orders" element={<MyOrders />} />
+            </Route>
+
+            <Route element={<ProtectedRoute allowedRoles={['staff', 'admin']} />}>
+              <Route path="/staff/orders" element={<StaffOrders />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
