@@ -73,3 +73,5 @@ Sets `active` to `false` instead of deleting, since orders and stock movements r
 Category and supplier ids are only checked for format for now. Existence checks will be added once the categories and suppliers modules are merged.
 
 `product:changed` is emitted to everyone with the public product data after create, update and deactivate.
+
+The dashboard Total Products card shows `meta.total` from `GET /api/products?active=true&limit=1`, so it counts active products across all pages. It reloads on `product:changed` and on socket reconnect.

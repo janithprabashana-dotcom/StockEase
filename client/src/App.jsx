@@ -2,6 +2,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import orderService from './services/orderService';
+import productService from './services/productService';
+import { getSocket } from './services/socket';
 
 import AppShell from './components/AppShell';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -252,6 +254,49 @@ function Dashboard() {
     };
   }, [user?.role]);
 
+  // Only meta.total is used, so one item per page is enough
+  const [productTotal, setProductTotal] = useState(null);
+  const [productsFailed, setProductsFailed] = useState(false);
+  const [productsReloadKey, setProductsReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    productService.getProducts({ active: true, limit: 1 })
+      .then((response) => {
+        if (!cancelled) {
+          setProductTotal(response.meta.total);
+          setProductsFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setProductsFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [productsReloadKey]);
+
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return undefined;
+
+    const refresh = () => setProductsReloadKey((key) => key + 1);
+    socket.on('product:changed', refresh);
+    socket.on('connect', refresh);
+
+    return () => {
+      socket.off('product:changed', refresh);
+      socket.off('connect', refresh);
+    };
+  }, []);
+
+  const formatCount = (count, failed) => {
+    if (count !== null) return count.toLocaleString();
+    return failed ? 'Unavailable' : '...';
+  };
+
   const formatDate = (date) => {
     if (!date) return '—';
 
@@ -277,7 +322,7 @@ function Dashboard() {
       </div>
 
       <div className="metrics-grid">
-        <MetricCard title="Total Products" value="1,284" subtitle="Illustrative product count" icon="▣" color="blue" trend="↗ Demo" />
+        <MetricCard title="Total Products" value={formatCount(productTotal, productsFailed)} subtitle="Active in the catalogue" icon="▣" color="blue" trend="● Live" />
         <MetricCard title="Total Orders" value="356" subtitle="Illustrative order count" icon="▤" color="purple" trend="↗ Demo" />
         <MetricCard title="Low Stock Items" value="24" subtitle="Illustrative alert count" icon="⚠" color="orange" trend="! Attention" />
         <MetricCard title="Inventory Value" value="Rs. 2.4M" subtitle="Illustrative inventory value" icon="◇" color="green" trend="↗ Demo" />

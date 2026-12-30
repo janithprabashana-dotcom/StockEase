@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Input from '../components/Input';
 import productService from '../services/productService';
+import { getSocket } from '../services/socket';
 
 const emptyForm = {
   name: '',
@@ -69,6 +70,21 @@ function ProductManagement() {
       cancelled = true;
     };
   }, [page, search, activeFilter, reloadKey]);
+
+  // Pick up changes made by other staff
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return undefined;
+
+    const refresh = () => setReloadKey((key) => key + 1);
+    socket.on('product:changed', refresh);
+    socket.on('connect', refresh);
+
+    return () => {
+      socket.off('product:changed', refresh);
+      socket.off('connect', refresh);
+    };
+  }, []);
 
   const updateField = (event) => {
     setForm({ ...form, [event.target.name]: event.target.value });
