@@ -19,12 +19,8 @@ const {
   canModifyOrderStatus,
   canCancelOrder
 } = require('../services/order.ownership');
-const {
-  tempFetchActiveProducts,
-  tempDecrementStock,
-  tempRestoreStock,
-  tempObjectId
-} = require('../services/order.adapters');
+const Product = require('../models/Product');
+const stockService = require('../services/stock.service');
 
 function emitToUser(io, userId, event, payload) {
   if (!io) return;
@@ -66,7 +62,7 @@ exports.placeOrder = async (req, res) => {
   try {
     const requestedItems = req.body.items;
     const productIds = requestedItems.map((item) => item.productId);
-    const products = await tempFetchActiveProducts(productIds);
+    const products = await Product.find({ _id: { $in: productIds }, active: true });
 
     if (products.length !== new Set(productIds.map(String)).size) {
       return res.status(400).json({
@@ -83,12 +79,13 @@ exports.placeOrder = async (req, res) => {
       return buildOrderItemSnapshot(product, item.quantity);
     });
     const total = calculateOrderTotal(snapshots);
-    const orderId = tempObjectId();
+    const orderId = new mongoose.Types.ObjectId();
 
     let createdOrder = null;
+    let stockChanges = [];
 
     await session.withTransaction(async () => {
-      await tempDecrementStock({
+      stockChanges = await stockService.decrementForOrder({
         items: requestedItems,
         orderId,
         session,
@@ -118,6 +115,7 @@ exports.placeOrder = async (req, res) => {
       total: createdOrder.total,
       status: createdOrder.status
     });
+    stockService.emitStockChanged(io, stockChanges);
 
     return res.status(201).json({ data: orderPublic(createdOrder) });
   } catch (error) {
@@ -281,6 +279,7 @@ exports.updateOrderStatus = async (req, res) => {
     if (nextStatus === 'cancelled') {
       const session = await mongoose.startSession();
       let updatedOrder = null;
+      let stockChanges = [];
       try {
         await session.withTransaction(async () => {
           updatedOrder = await Order.findOneAndUpdate(
@@ -293,7 +292,7 @@ exports.updateOrderStatus = async (req, res) => {
             error.code = 'INVALID_STATUS_TRANSITION';
             throw error;
           }
-          await tempRestoreStock({
+          stockChanges = await stockService.restoreForCancellation({
             items: updatedOrder.items,
             orderId: updatedOrder._id,
             session,
@@ -308,6 +307,7 @@ exports.updateOrderStatus = async (req, res) => {
           customerId: updatedOrder.customerId,
           status: updatedOrder.status
         });
+        stockService.emitStockChanged(io, stockChanges);
 
         return res.status(200).json({ data: orderPublic(updatedOrder) });
       } catch (error) {
@@ -398,6 +398,7 @@ exports.cancelOrder = async (req, res) => {
 
     const session = await mongoose.startSession();
     let updatedOrder = null;
+    let stockChanges = [];
     try {
       await session.withTransaction(async () => {
         updatedOrder = await Order.findOneAndUpdate(
@@ -410,7 +411,7 @@ exports.cancelOrder = async (req, res) => {
           error.code = 'INVALID_STATUS_TRANSITION';
           throw error;
         }
-        await tempRestoreStock({
+        stockChanges = await stockService.restoreForCancellation({
           items: updatedOrder.items,
           orderId: updatedOrder._id,
           session,
@@ -425,6 +426,7 @@ exports.cancelOrder = async (req, res) => {
         customerId: updatedOrder.customerId,
         status: updatedOrder.status
       });
+      stockService.emitStockChanged(io, stockChanges);
 
       return res.status(200).json({ data: orderPublic(updatedOrder) });
     } catch (error) {

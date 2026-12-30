@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import orderService from './services/orderService';
 import productService from './services/productService';
+import stockService from './services/stockService';
 import { getSocket } from './services/socket';
 
 import AppShell from './components/AppShell';
@@ -21,39 +22,40 @@ import StaffOrders from './pages/StaffOrders';
 import ProductManagement from './pages/ProductManagement';
 import ProductCatalogue from './pages/ProductCatalogue';
 import ProductDetail from './pages/ProductDetail';
+import Inventory from './pages/Inventory';
 
 import './App.css';
 import './styles/orders.css';
 import './styles/products.css';
+import './styles/stock.css';
 
-const inventoryData = [
-  { month: 'Jan', stock: 38, sales: 25 },
-  { month: 'Feb', stock: 48, sales: 32 },
-  { month: 'Mar', stock: 43, sales: 35 },
-  { month: 'Apr', stock: 60, sales: 39 },
-  { month: 'May', stock: 53, sales: 43 },
-  { month: 'Jun', stock: 69, sales: 48 },
-  { month: 'Jul', stock: 64, sales: 45 },
-  { month: 'Aug', stock: 79, sales: 57 },
-  { month: 'Sep', stock: 72, sales: 54 },
-  { month: 'Oct', stock: 88, sales: 62 },
-  { month: 'Nov', stock: 82, sales: 68 },
-  { month: 'Dec', stock: 96, sales: 73 },
-];
+function activityStyle(movement) {
+  if (movement.sourceType === 'order') {
+    return { icon: '↘', title: 'Order placed', color: 'green' };
+  }
+  if (movement.sourceType === 'cancellation') {
+    return { icon: '↺', title: 'Order cancelled', color: 'orange' };
+  }
+  return movement.delta > 0
+    ? { icon: '＋', title: 'Stock added', color: 'blue' }
+    : { icon: '−', title: 'Stock removed', color: 'purple' };
+}
 
-const lowStockItems = [
-  { name: 'Wireless Mouse', category: 'Accessories', stock: 4, status: 'Critical' },
-  { name: 'USB-C Cable', category: 'Accessories', stock: 7, status: 'Low Stock' },
-  { name: 'Laptop Stand', category: 'Office Equipment', stock: 3, status: 'Critical' },
-  { name: 'Keyboard', category: 'Accessories', stock: 9, status: 'Low Stock' },
-];
+// Trend dates are UTC days from the server
+const formatDay = (date) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'UTC',
+  });
 
-const activities = [
-  { icon: '＋', title: 'New stock received', detail: 'Sample inventory activity', time: 'Recently', color: 'blue' },
-  { icon: '✓', title: 'Order completed', detail: 'Sample order activity', time: 'Recently', color: 'green' },
-  { icon: '!', title: 'Low stock alert', detail: 'Sample stock notification', time: 'Recently', color: 'orange' },
-  { icon: '↗', title: 'Inventory updated', detail: 'Sample inventory activity', time: 'Recently', color: 'purple' },
-];
+const formatTime = (date) =>
+  new Date(date).toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
 function MetricCard({ title, value, subtitle, icon, color, trend }) {
   return (
@@ -74,7 +76,7 @@ function MetricCard({ title, value, subtitle, icon, color, trend }) {
   );
 }
 
-function InventoryChart() {
+function InventoryChart({ trend }) {
   const chartWidth = 660;
   const chartHeight = 220;
   const left = 35;
@@ -83,16 +85,19 @@ function InventoryChart() {
   const bottom = 25;
   const plotWidth = chartWidth - left - right;
   const plotHeight = chartHeight - top - bottom;
-  const maxValue = 110;
+
+  // Leave some headroom and keep the grid lines on whole numbers
+  const highest = Math.max(...trend.map((day) => Math.max(day.stockIn, day.stockOut)));
+  const maxValue = Math.max(4, Math.ceil((highest * 1.1) / 4) * 4);
 
   const makePoints = (key) =>
-    inventoryData.map((item, index) => ({
-      x: left + (index * plotWidth) / (inventoryData.length - 1),
-      y: top + plotHeight - (item[key] / maxValue) * plotHeight,
+    trend.map((day, index) => ({
+      x: left + (index * plotWidth) / (trend.length - 1),
+      y: top + plotHeight - (day[key] / maxValue) * plotHeight,
     }));
 
-  const stockPoints = makePoints('stock');
-  const salesPoints = makePoints('sales');
+  const stockPoints = makePoints('stockIn');
+  const salesPoints = makePoints('stockOut');
 
   const line = (points) =>
     points.map((point, index) =>
@@ -105,15 +110,15 @@ function InventoryChart() {
   return (
     <div className="chart-container">
       <div className="chart-legend">
-        <span><i className="legend-dot legend-stock" /> Stock level</span>
-        <span><i className="legend-dot legend-sales" /> Stock movement</span>
+        <span><i className="legend-dot legend-stock" /> Stock in</span>
+        <span><i className="legend-dot legend-sales" /> Stock out</span>
       </div>
 
       <svg
         className="inventory-chart"
         viewBox={`0 0 ${chartWidth} ${chartHeight}`}
         role="img"
-        aria-label="Illustrative monthly stock level and stock movement chart"
+        aria-label="Units added to and removed from stock each day"
       >
         <defs>
           <linearGradient id="stockArea" x1="0" y1="0" x2="0" y2="1">
@@ -126,7 +131,7 @@ function InventoryChart() {
           </linearGradient>
         </defs>
 
-        {[0, 25, 50, 75, 100].map((value) => {
+        {[0, 1, 2, 3, 4].map((step) => maxValue * step / 4).map((value) => {
           const y = top + plotHeight - (value / maxValue) * plotHeight;
           return (
             <g key={value}>
@@ -155,16 +160,17 @@ function InventoryChart() {
           <circle key={`stock-${index}`} cx={point.x} cy={point.y} r="3.5" fill="#6688ed" stroke="white" strokeWidth="2" />
         ))}
 
-        {inventoryData.map((item, index) => (
+        {/* Every other day, so the labels stay readable on small screens */}
+        {trend.map((day, index) => (trend.length - 1 - index) % 2 === 0 && (
           <text
-            key={item.month}
+            key={day.date}
             x={stockPoints[index].x}
             y={chartHeight - 5}
             fill="#9aa6ba"
             fontSize="10"
             textAnchor="middle"
           >
-            {item.month}
+            {formatDay(day.date)}
           </text>
         ))}
       </svg>
@@ -172,20 +178,28 @@ function InventoryChart() {
   );
 }
 
-function StockDonut() {
+function StockDonut({ summary }) {
+  const { products, inStock, lowStock, outOfStock } = summary;
+
+  const availableEnd = products ? (inStock / products) * 100 : 0;
+  const lowEnd = products ? availableEnd + (lowStock / products) * 100 : 0;
+  const background = products
+    ? `conic-gradient(#6688ed 0% ${availableEnd}%, #a58bea ${availableEnd}% ${lowEnd}%, #f1b66e ${lowEnd}% 100%)`
+    : '#edf0f7';
+
   return (
     <div className="stock-donut-layout">
-      <div className="donut-chart" role="img" aria-label="Illustrative stock distribution">
+      <div className="donut-chart" style={{ background }} role="img" aria-label="Active products by stock status">
         <div className="donut-center">
-          <strong>100%</strong>
-          <span>Sample</span>
+          <strong>{products.toLocaleString()}</strong>
+          <span>Products</span>
         </div>
       </div>
 
       <div className="donut-legend">
-        <div><i className="legend-dot legend-available" /><span>Available</span><strong>68%</strong></div>
-        <div><i className="legend-dot legend-low" /><span>Low stock</span><strong>22%</strong></div>
-        <div><i className="legend-dot legend-out" /><span>Out of stock</span><strong>10%</strong></div>
+        <div><i className="legend-dot legend-available" /><span>Available</span><strong>{inStock}</strong></div>
+        <div><i className="legend-dot legend-low" /><span>Low stock</span><strong>{lowStock}</strong></div>
+        <div><i className="legend-dot legend-out" /><span>Out of stock</span><strong>{outOfStock}</strong></div>
       </div>
     </div>
   );
@@ -292,6 +306,71 @@ function Dashboard() {
     };
   }, []);
 
+  // Stock routes are staff only, customers don't see these panels
+  const isStaff = user?.role === 'staff' || user?.role === 'admin';
+  const [stock, setStock] = useState(null);
+  const [stockFailed, setStockFailed] = useState(false);
+  const [stockReloadKey, setStockReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!isStaff) return undefined;
+    let cancelled = false;
+
+    Promise.all([
+      stockService.getSummary(),
+      stockService.getTrend({ days: 14 }),
+      stockService.getStock({ lowStock: true, active: true, limit: 4 }),
+      stockService.getMovements({ limit: 4 })
+    ])
+      .then(([summary, trend, lowStock, movements]) => {
+        if (!cancelled) {
+          setStock({
+            summary: summary.data,
+            trend: trend.data,
+            lowStock: lowStock.data,
+            lowStockTotal: lowStock.meta.total,
+            activity: movements.data
+          });
+          setStockFailed(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setStockFailed(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isStaff, stockReloadKey]);
+
+  // Price and active changes affect the stock numbers as well
+  useEffect(() => {
+    const socket = getSocket();
+    if (!isStaff || !socket) return undefined;
+
+    const refresh = () => setStockReloadKey((key) => key + 1);
+    socket.on('stock:changed', refresh);
+    socket.on('product:changed', refresh);
+    socket.on('connect', refresh);
+
+    return () => {
+      socket.off('stock:changed', refresh);
+      socket.off('product:changed', refresh);
+      socket.off('connect', refresh);
+    };
+  }, [isStaff]);
+
+  const stockPlaceholder = stockFailed ? (
+    <p className="orders-message orders-error">
+      Unable to load stock data.{' '}
+      <button type="button" className="btn btn-secondary" onClick={() => setStockReloadKey((key) => key + 1)}>
+        Retry
+      </button>
+    </p>
+  ) : (
+    <p className="orders-message">Loading...</p>
+  );
+
   const formatCount = (count, failed) => {
     if (count !== null) return count.toLocaleString();
     return failed ? 'Unavailable' : '...';
@@ -324,86 +403,122 @@ function Dashboard() {
       <div className="metrics-grid">
         <MetricCard title="Total Products" value={formatCount(productTotal, productsFailed)} subtitle="Active in the catalogue" icon="▣" color="blue" trend="● Live" />
         <MetricCard title="Total Orders" value="356" subtitle="Illustrative order count" icon="▤" color="purple" trend="↗ Demo" />
-        <MetricCard title="Low Stock Items" value="24" subtitle="Illustrative alert count" icon="⚠" color="orange" trend="! Attention" />
-        <MetricCard title="Inventory Value" value="Rs. 2.4M" subtitle="Illustrative inventory value" icon="◇" color="green" trend="↗ Demo" />
+        {isStaff && (
+          <>
+            <MetricCard
+              title="Low Stock Items"
+              value={formatCount(stock ? stock.summary.lowStock + stock.summary.outOfStock : null, stockFailed)}
+              subtitle="At or below reorder level"
+              icon="⚠"
+              color="orange"
+              trend="● Live"
+            />
+            <MetricCard
+              title="Inventory Value"
+              value={stock ? formatAmount(stock.summary.stockValue) : formatCount(null, stockFailed)}
+              subtitle="Price × quantity in stock"
+              icon="◇"
+              color="green"
+              trend="● Live"
+            />
+          </>
+        )}
       </div>
 
-      <div className="dashboard-main-grid">
-        <section className="panel inventory-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Inventory Movement</h2>
-              <p>Illustrative monthly overview</p>
-            </div>
-            <span className="panel-period">Jan – Dec</span>
-          </div>
-          <InventoryChart />
-        </section>
-
-        <section className="panel stock-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Stock Status</h2>
-              <p>Illustrative stock distribution</p>
-            </div>
-          </div>
-          <StockDonut />
-        </section>
-      </div>
-
-      <div className="dashboard-bottom-grid">
-        <section className="panel low-stock-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Low Stock Alerts</h2>
-              <p>Example items requiring attention</p>
-            </div>
-            <span className="panel-count">04 items</span>
-          </div>
-
-          <div className="low-stock-list">
-            {lowStockItems.map((item) => (
-              <div className="low-stock-item" key={item.name}>
-                <div className="product-mini-icon">▣</div>
-                <div className="low-stock-info">
-                  <strong>{item.name}</strong>
-                  <span>{item.category}</span>
+      {isStaff && (
+        <>
+          <div className="dashboard-main-grid">
+            <section className="panel inventory-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Inventory Movement</h2>
+                  <p>Units in and out of stock each day</p>
                 </div>
-                <div className="low-stock-quantity">
-                  <strong>{item.stock}</strong>
-                  <span>units</span>
-                </div>
-                <span className={`stock-status ${item.status === 'Critical' ? 'critical' : 'low'}`}>
-                  {item.status}
-                </span>
+                <span className="panel-period">Last 14 days</span>
               </div>
-            ))}
-          </div>
-        </section>
+              {stock ? <InventoryChart trend={stock.trend} /> : stockPlaceholder}
+            </section>
 
-        <section className="panel activity-panel">
-          <div className="panel-heading">
-            <div>
-              <h2>Recent Activity</h2>
-              <p>Illustrative activity feed</p>
-            </div>
-            <span className="live-indicator"><i /> Demo</span>
-          </div>
-
-          <div className="activity-list">
-            {activities.map((activity, index) => (
-              <div className="activity-item" key={`${activity.title}-${index}`}>
-                <div className={`activity-icon ${activity.color}`}>{activity.icon}</div>
-                <div className="activity-info">
-                  <strong>{activity.title}</strong>
-                  <span>{activity.detail}</span>
+            <section className="panel stock-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Stock Status</h2>
+                  <p>Active products by stock level</p>
                 </div>
-                <time>{activity.time}</time>
               </div>
-            ))}
+              {stock ? <StockDonut summary={stock.summary} /> : stockPlaceholder}
+            </section>
           </div>
-        </section>
-      </div>
+
+          <div className="dashboard-bottom-grid">
+            <section className="panel low-stock-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Low Stock Alerts</h2>
+                  <p>Products that need reordering</p>
+                </div>
+                {stock && <span className="panel-count">{stock.lowStockTotal} items</span>}
+              </div>
+
+              {!stock ? stockPlaceholder : stock.lowStock.length === 0 ? (
+                <p className="orders-message">Nothing is running low.</p>
+              ) : (
+                <div className="low-stock-list">
+                  {stock.lowStock.map((item) => (
+                    <div className="low-stock-item" key={item._id}>
+                      <div className="product-mini-icon">▣</div>
+                      <div className="low-stock-info">
+                        <strong>{item.name}</strong>
+                        <span>{item.sku}</span>
+                      </div>
+                      <div className="low-stock-quantity">
+                        <strong>{item.quantity}</strong>
+                        <span>units</span>
+                      </div>
+                      <span className={`stock-status ${item.quantity === 0 ? 'critical' : 'low'}`}>
+                        {item.quantity === 0 ? 'Out of Stock' : 'Low Stock'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="panel activity-panel">
+              <div className="panel-heading">
+                <div>
+                  <h2>Recent Activity</h2>
+                  <p>Latest stock movements</p>
+                </div>
+                <span className="live-indicator"><i /> Live</span>
+              </div>
+
+              {!stock ? stockPlaceholder : stock.activity.length === 0 ? (
+                <p className="orders-message">No stock movements yet.</p>
+              ) : (
+                <div className="activity-list">
+                  {stock.activity.map((movement) => {
+                    const style = activityStyle(movement);
+
+                    return (
+                      <div className="activity-item" key={movement._id}>
+                        <div className={`activity-icon ${style.color}`}>{style.icon}</div>
+                        <div className="activity-info">
+                          <strong>{style.title}</strong>
+                          <span>
+                            {movement.product?.name} · {movement.delta > 0 ? '+' : ''}{movement.delta}
+                          </span>
+                        </div>
+                        <time dateTime={movement.createdAt}>{formatTime(movement.createdAt)}</time>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </>
+      )}
 
       <section className="panel orders-panel">
         <div className="panel-heading">
@@ -524,6 +639,7 @@ function App() {
 
             <Route element={<ProtectedRoute allowedRoles={['staff', 'admin']} />}>
               <Route path="/staff/orders" element={<StaffOrders />} />
+              <Route path="/staff/inventory" element={<Inventory />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={['admin']} />}>

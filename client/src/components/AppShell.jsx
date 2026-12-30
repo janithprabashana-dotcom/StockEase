@@ -15,6 +15,7 @@ function AppShell({ children }) {
     '/checkout': 'Place Order',
     '/my-orders': 'My Orders',
     '/staff/orders': 'Manage Orders',
+    '/staff/inventory': 'Inventory',
     '/profile': 'My Profile',
     '/admin/users': 'User Management',
   };
