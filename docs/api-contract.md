@@ -75,3 +75,91 @@ Category and supplier ids are only checked for format for now. Existence checks 
 `product:changed` is emitted to everyone with the public product data after create, update and deactivate.
 
 The dashboard Total Products card shows `meta.total` from `GET /api/products?active=true&limit=1`, so it counts active products across all pages. It reloads on `product:changed` and on socket reconnect.
+
+## Stock (M5)
+
+All stock routes need a staff or admin token.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/stock` | Stock levels, `?lowStock=true` for products at or below their reorder level |
+| GET | `/api/stock/movements` | Ledger, filter with `productId` and `sourceType` (`manual`, `order`, `cancellation`) |
+| POST | `/api/stock/adjustments` | Manual change, body `{ productId, delta, reason }` |
+| POST | `/api/stock/movements/:id/reverse` | Undo a manual adjustment |
+
+All list routes take `page` and `limit`.
+
+### GET /api/stock
+
+```json
+{
+  "data": [
+    {
+      "_id": "665f1c...",
+      "name": "Green Tea",
+      "sku": "TEA-001",
+      "quantity": 2,
+      "reorderLevel": 5,
+      "lowStock": true,
+      "active": true
+    }
+  ],
+  "meta": { "page": 1, "limit": 10, "total": 1 }
+}
+```
+
+### GET /api/stock/movements
+
+```json
+{
+  "data": [
+    {
+      "_id": "665f2a...",
+      "product": { "_id": "665f1c...", "name": "Green Tea", "sku": "TEA-001" },
+      "delta": -3,
+      "reason": "Damaged items removed",
+      "sourceType": "manual",
+      "sourceId": null,
+      "createdBy": { "_id": "665e90...", "name": "Sam Staff" },
+      "createdAt": "2026-12-28T10:15:00.000Z"
+    }
+  ],
+  "meta": { "page": 1, "limit": 10, "total": 1 }
+}
+```
+
+### POST /api/stock/adjustments
+
+```json
+{ "productId": "665f1c...", "delta": -3, "reason": "Damaged items removed" }
+```
+
+`delta` is a non-zero whole number, positive to add stock and negative to remove it. The user is taken from the token. Returns `201` with `{ product, movement }` where `product` is the updated stock entry.
+
+### POST /api/stock/movements/:id/reverse
+
+Writes a new movement with the opposite delta and `sourceId` set to the original movement. Nothing is deleted. Only manual adjustments can be reversed and only once. This is our proposed "delete" for stock, pending tutor confirmation.
+
+Movements can't be edited or deleted, there are no PATCH or DELETE routes.
+
+### Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | bad ids, zero or fractional delta, blank reason, unknown sourceType |
+| 404 | `PRODUCT_NOT_FOUND` | product doesn't exist |
+| 404 | `NOT_FOUND` | movement doesn't exist |
+| 409 | `INSUFFICIENT_STOCK` | the change would make quantity negative |
+| 409 | `NOT_REVERSIBLE` | movement came from an order or cancellation, or is itself a reversal |
+| 409 | `ALREADY_REVERSED` | movement was already reversed |
+
+`stock:changed` is emitted to the `role:staff` and `role:admin` rooms with the updated stock entry, after the change is committed.
+
+### Used by orders
+
+`server/src/services/stock.service.js` exports two functions for the orders module. They must run inside the orders transaction and never start their own.
+
+- `decrementForOrder({ items, orderId, session, actorId })` takes stock for each item and writes `order` movements. Throws `INSUFFICIENT_STOCK` if any item can't be covered, which rolls back the whole order.
+- `restoreForCancellation({ items, orderId, session, actorId })` puts the stock back and writes `cancellation` movements. Does nothing if the order was already restored.
+
+Both return the updated stock entries. Pass them to `emitStockChanged(io, changes)` after the transaction commits.
