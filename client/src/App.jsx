@@ -16,9 +16,13 @@ import UserManagement from './pages/UserManagement';
 import Checkout from './pages/Checkout';
 import MyOrders from './pages/MyOrders';
 import StaffOrders from './pages/StaffOrders';
+import ProductManagement from './pages/ProductManagement';
+import ProductCatalogue from './pages/ProductCatalogue';
+import ProductDetail from './pages/ProductDetail';
 
 import './App.css';
 import './styles/orders.css';
+import './styles/products.css';
 
 const inventoryData = [
   { month: 'Jan', stock: 38, sales: 25 },
@@ -441,6 +445,16 @@ function OrdersRedirect() {
   return <Navigate to="/staff/orders" replace />;
 }
 
+function ProductsPage() {
+  const { user } = useAuth();
+
+  if (user?.role === 'customer') {
+    return <ProductCatalogue />;
+  }
+
+  return <ProductManagement />;
+}
+
 function App() {
   return (
     <BrowserRouter>
@@ -452,7 +466,8 @@ function App() {
 
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<Dashboard />} />
-              <Route path="/products" element={<Placeholder title="Products" />} />
+              <Route path="/products" element={<ProductsPage />} />
+              <Route path="/products/:id" element={<ProductDetail />} />
               <Route path="/orders" element={<OrdersRedirect />} />
               <Route path="/profile" element={<Profile />} />
             </Route>

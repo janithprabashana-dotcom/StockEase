@@ -19,7 +19,9 @@ function AppShell({ children }) {
     '/admin/users': 'User Management',
   };
 
-  const pageTitle = pageTitles[location.pathname] || 'StockEase';
+  const pageTitle =
+    pageTitles[location.pathname] ||
+    (location.pathname.startsWith('/products/') ? 'Product Details' : 'StockEase');
 
   if (!user) {
     return (
