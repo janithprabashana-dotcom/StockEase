@@ -20,6 +20,14 @@ const stockService = {
     return api.get(`${STOCK_BASE}${toQuery(params)}`);
   },
 
+  getSummary() {
+    return api.get(`${STOCK_BASE}/summary`);
+  },
+
+  getTrend(params = {}) {
+    return api.get(`${STOCK_BASE}/trend${toQuery(params)}`);
+  },
+
   getMovements(params = {}) {
     return api.get(`${STOCK_BASE}/movements${toQuery(params)}`);
   },

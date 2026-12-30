@@ -61,9 +61,11 @@ function Inventory() {
 
     const refresh = () => setReloadKey((key) => key + 1);
     socket.on('stock:changed', refresh);
+    socket.on('connect', refresh);
 
     return () => {
       socket.off('stock:changed', refresh);
+      socket.off('connect', refresh);
     };
   }, []);
 
