@@ -41,7 +41,6 @@ function activityStyle(movement) {
     : { icon: '−', title: 'Stock removed', color: 'purple' };
 }
 
-// Trend dates are UTC days from the server
 const formatDay = (date) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
     day: '2-digit',
@@ -86,7 +85,6 @@ function InventoryChart({ trend }) {
   const plotWidth = chartWidth - left - right;
   const plotHeight = chartHeight - top - bottom;
 
-  // Leave some headroom and keep the grid lines on whole numbers
   const highest = Math.max(...trend.map((day) => Math.max(day.stockIn, day.stockOut)));
   const maxValue = Math.max(4, Math.ceil((highest * 1.1) / 4) * 4);
 
@@ -160,7 +158,6 @@ function InventoryChart({ trend }) {
           <circle key={`stock-${index}`} cx={point.x} cy={point.y} r="3.5" fill="#6688ed" stroke="white" strokeWidth="2" />
         ))}
 
-        {/* Every other day, so the labels stay readable on small screens */}
         {trend.map((day, index) => (trend.length - 1 - index) % 2 === 0 && (
           <text
             key={day.date}
@@ -209,10 +206,13 @@ function Dashboard() {
   const { user } = useAuth();
 
   const [orders, setOrders] = useState([]);
+  const [orderTotal, setOrderTotal] = useState(null);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState('');
+  const [ordersFailed, setOrdersFailed] = useState(false);
+  const [ordersReloadKey, setOrdersReloadKey] = useState(0);
 
-  const loadOrders = async () => {
+  const fetchOrders = async () => {
     try {
       setLoadingOrders(true);
       setOrdersError('');
@@ -222,12 +222,20 @@ function Dashboard() {
           ? await orderService.getMyOrders()
           : await orderService.getAllOrders();
 
-      setOrders(response.data || []);
+      const list = response.data || [];
+      setOrders(list);
+      const total =
+        response.meta && Number.isFinite(response.meta.total)
+          ? response.meta.total
+          : list.length;
+      setOrderTotal(total);
+      setOrdersFailed(false);
     } catch (error) {
       setOrdersError(
         error.response?.data?.error?.message ||
-        'Unable to load orders. Please try again.'
+          'Unable to load orders. Please try again.'
       );
+      setOrdersFailed(true);
     } finally {
       setLoadingOrders(false);
     }
@@ -236,23 +244,33 @@ function Dashboard() {
   useEffect(() => {
     let cancelled = false;
 
-    const fetchOrders = async () => {
+    const run = async () => {
       try {
+        setLoadingOrders(true);
+        setOrdersError('');
+
         const response =
           user?.role === 'customer'
             ? await orderService.getMyOrders()
             : await orderService.getAllOrders();
 
         if (!cancelled) {
-          setOrders(response.data || []);
-          setOrdersError('');
+          const list = response.data || [];
+          setOrders(list);
+          const total =
+            response.meta && Number.isFinite(response.meta.total)
+              ? response.meta.total
+              : list.length;
+          setOrderTotal(total);
+          setOrdersFailed(false);
         }
       } catch (error) {
         if (!cancelled) {
           setOrdersError(
             error.response?.data?.error?.message ||
-            'Unable to load orders. Please try again.'
+              'Unable to load orders. Please try again.'
           );
+          setOrdersFailed(true);
         }
       } finally {
         if (!cancelled) {
@@ -261,14 +279,29 @@ function Dashboard() {
       }
     };
 
-    fetchOrders();
+    run();
 
     return () => {
       cancelled = true;
     };
-  }, [user?.role]);
+  }, [user?.role, ordersReloadKey]);
 
-  // Only meta.total is used, so one item per page is enough
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return undefined;
+
+    const refresh = () => setOrdersReloadKey((key) => key + 1);
+    socket.on('order:created', refresh);
+    socket.on('order:statusChanged', refresh);
+    socket.on('connect', refresh);
+
+    return () => {
+      socket.off('order:created', refresh);
+      socket.off('order:statusChanged', refresh);
+      socket.off('connect', refresh);
+    };
+  }, []);
+
   const [productTotal, setProductTotal] = useState(null);
   const [productsFailed, setProductsFailed] = useState(false);
   const [productsReloadKey, setProductsReloadKey] = useState(0);
@@ -306,7 +339,6 @@ function Dashboard() {
     };
   }, []);
 
-  // Stock routes are staff only, customers don't see these panels
   const isStaff = user?.role === 'staff' || user?.role === 'admin';
   const [stock, setStock] = useState(null);
   const [stockFailed, setStockFailed] = useState(false);
@@ -343,7 +375,6 @@ function Dashboard() {
     };
   }, [isStaff, stockReloadKey]);
 
-  // Price and active changes affect the stock numbers as well
   useEffect(() => {
     const socket = getSocket();
     if (!isStaff || !socket) return undefined;
@@ -397,12 +428,19 @@ function Dashboard() {
           <h1>Welcome back!</h1>
           <p>Here's what's happening with your inventory today.</p>
         </div>
-        <span className="sample-label">ILLUSTRATIVE DEMO DATA</span>
+        <span className="sample-label">LIVE DATA</span>
       </div>
 
       <div className="metrics-grid">
         <MetricCard title="Total Products" value={formatCount(productTotal, productsFailed)} subtitle="Active in the catalogue" icon="▣" color="blue" trend="● Live" />
-        <MetricCard title="Total Orders" value="356" subtitle="Illustrative order count" icon="▤" color="purple" trend="↗ Demo" />
+        <MetricCard
+          title={isStaff ? 'Total Orders' : 'My Orders'}
+          value={formatCount(orderTotal, ordersFailed)}
+          subtitle={isStaff ? 'All orders in the system' : 'Orders placed by you'}
+          icon="▤"
+          color="purple"
+          trend="● Live"
+        />
         {isStaff && (
           <>
             <MetricCard
@@ -530,7 +568,7 @@ function Dashboard() {
           <button
             type="button"
             className="btn-primary"
-            onClick={loadOrders}
+            onClick={fetchOrders}
             disabled={loadingOrders}
           >
             {loadingOrders ? 'Loading...' : 'Refresh'}
