@@ -32,6 +32,7 @@ function ProductManagement() {
   const [editing, setEditing] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState(null);
 
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((key) => key + 1);
@@ -165,6 +166,8 @@ function ProductManagement() {
     }
 
     try {
+      setTogglingId(product._id);
+
       if (product.active) {
         await productService.deactivateProduct(product._id);
         setMessage('Product deactivated.');
@@ -175,6 +178,8 @@ function ProductManagement() {
       reload();
     } catch (err) {
       setError(err.message || 'Unable to update product.');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -330,6 +335,7 @@ function ProductManagement() {
                         type="button"
                         className={product.active ? 'btn btn-danger' : 'btn btn-primary'}
                         onClick={() => handleToggleActive(product)}
+                        disabled={togglingId === product._id}
                       >
                         {product.active ? 'Deactivate' : 'Activate'}
                       </button>
