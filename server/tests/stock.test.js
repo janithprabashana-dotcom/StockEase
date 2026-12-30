@@ -177,6 +177,59 @@ describe('GET /api/stock', () => {
   });
 });
 
+describe('GET /api/stock/summary', () => {
+  test('counts active products by stock status and totals their value', async () => {
+    await createProduct({ name: 'Apples', quantity: 2, reorderLevel: 5, price: 100 });
+    await createProduct({ name: 'Bread', quantity: 20, reorderLevel: 5, price: 50 });
+    await createProduct({ name: 'Milk', quantity: 0, reorderLevel: 5, price: 300 });
+    await createProduct({ name: 'Old', quantity: 1, reorderLevel: 5, price: 999, active: false });
+
+    const res = await asStaff(request(app).get('/api/stock/summary'));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      products: 3,
+      inStock: 1,
+      lowStock: 1,
+      outOfStock: 1,
+      stockValue: 1200
+    });
+
+    const lowStock = await asStaff(request(app).get('/api/stock?lowStock=true&active=true'));
+    expect(lowStock.body.meta.total).toBe(2);
+  });
+
+  test('returns zeros when there are no products', async () => {
+    const res = await asStaff(request(app).get('/api/stock/summary'));
+    expect(res.body.data).toMatchObject({ products: 0, stockValue: 0 });
+  });
+});
+
+describe('GET /api/stock/trend', () => {
+  test('sums units in and out per day, including empty days', async () => {
+    const product = await createProduct();
+    await adjust({ productId: product.id, delta: 5, reason: 'Delivery' });
+    await adjust({ productId: product.id, delta: -2, reason: 'Damaged' });
+    await adjust({ productId: product.id, delta: -1, reason: 'Damaged' });
+
+    const res = await asStaff(request(app).get('/api/stock/trend?days=7'));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(7);
+    expect(res.body.data[0]).toMatchObject({ stockIn: 0, stockOut: 0 });
+    expect(res.body.data[6]).toEqual({
+      date: new Date().toISOString().slice(0, 10),
+      stockIn: 5,
+      stockOut: 3
+    });
+  });
+
+  test('rejects an out of range days value', async () => {
+    const res = await asStaff(request(app).get('/api/stock/trend?days=500'));
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('GET /api/stock/movements', () => {
   test('lists movements newest first with product and user names', async () => {
     const product = await createProduct({ name: 'Rice' });

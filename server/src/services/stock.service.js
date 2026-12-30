@@ -69,11 +69,12 @@ async function inTransaction(work) {
   }
 }
 
-async function getStockOverview({ skip, limit, lowStock }) {
+async function getStockOverview({ skip, limit, lowStock, active }) {
   const filter = {};
   if (lowStock) {
     filter.$expr = { $lte: ['$quantity', '$reorderLevel'] };
   }
+  if (active !== undefined) filter.active = active;
 
   const [products, total] = await Promise.all([
     Product.find(filter).sort({ name: 1 }).skip(skip).limit(limit),
@@ -81,6 +82,76 @@ async function getStockOverview({ skip, limit, lowStock }) {
   ]);
 
   return { items: products.map(stockPublic), total };
+}
+
+// Only active products are counted. Low stock means above zero but at or
+// below the reorder level, so it doesn't overlap with out of stock.
+async function getStockSummary() {
+  const [totals] = await Product.aggregate([
+    { $match: { active: true } },
+    {
+      $group: {
+        _id: null,
+        products: { $sum: 1 },
+        outOfStock: { $sum: { $cond: [{ $eq: ['$quantity', 0] }, 1, 0] } },
+        lowStock: {
+          $sum: {
+            $cond: [
+              { $and: [{ $gt: ['$quantity', 0] }, { $lte: ['$quantity', '$reorderLevel'] }] },
+              1,
+              0
+            ]
+          }
+        },
+        stockValue: { $sum: { $multiply: ['$price', '$quantity'] } }
+      }
+    }
+  ]);
+
+  if (!totals) {
+    return { products: 0, inStock: 0, lowStock: 0, outOfStock: 0, stockValue: 0 };
+  }
+
+  return {
+    products: totals.products,
+    inStock: totals.products - totals.lowStock - totals.outOfStock,
+    lowStock: totals.lowStock,
+    outOfStock: totals.outOfStock,
+    stockValue: totals.stockValue
+  };
+}
+
+// Units added and removed per day (UTC) for the last `days` days, oldest
+// first. Days with no movements are included as zeros.
+async function getMovementTrend(days) {
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+
+  const rows = await StockAdjustment.aggregate([
+    { $match: { createdAt: { $gte: start } } },
+    {
+      $group: {
+        _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+        stockIn: { $sum: { $cond: [{ $gt: ['$delta', 0] }, '$delta', 0] } },
+        stockOut: { $sum: { $cond: [{ $lt: ['$delta', 0] }, { $abs: '$delta' }, 0] } }
+      }
+    }
+  ]);
+
+  const byDate = new Map(rows.map((row) => [row._id, row]));
+  const trend = [];
+
+  for (let i = 0; i < days; i += 1) {
+    const day = new Date(start);
+    day.setUTCDate(start.getUTCDate() + i);
+    const date = day.toISOString().slice(0, 10);
+    const row = byDate.get(date);
+
+    trend.push({ date, stockIn: row ? row.stockIn : 0, stockOut: row ? row.stockOut : 0 });
+  }
+
+  return trend;
 }
 
 async function listMovements({ productId, sourceType, skip, limit }) {
@@ -235,6 +306,8 @@ function emitStockChanged(io, changes) {
 
 module.exports = {
   getStockOverview,
+  getStockSummary,
+  getMovementTrend,
   listMovements,
   adjustStock,
   reverseMovement,

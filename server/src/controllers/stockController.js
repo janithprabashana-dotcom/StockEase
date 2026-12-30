@@ -46,16 +46,45 @@ function handleError(res, error, label) {
 exports.getStock = async (req, res) => {
   const { page, limit, skip } = parsePagination(req.query);
 
+  let active;
+  if (req.query.active === 'true' || req.query.active === 'false') {
+    active = req.query.active === 'true';
+  }
+
   try {
     const { items, total } = await stockService.getStockOverview({
       skip,
       limit,
-      lowStock: req.query.lowStock === 'true'
+      lowStock: req.query.lowStock === 'true',
+      active
     });
 
     return res.status(200).json({ data: items, meta: { page, limit, total } });
   } catch (error) {
     return handleError(res, error, 'Stock overview');
+  }
+};
+
+exports.getSummary = async (req, res) => {
+  try {
+    const summary = await stockService.getStockSummary();
+    return res.status(200).json({ data: summary });
+  } catch (error) {
+    return handleError(res, error, 'Stock summary');
+  }
+};
+
+exports.getTrend = async (req, res) => {
+  const days = req.query.days === undefined ? 14 : Number(req.query.days);
+  if (!Number.isInteger(days) || days < 1 || days > 90) {
+    return validationError(res, ['days must be a whole number from 1 to 90']);
+  }
+
+  try {
+    const trend = await stockService.getMovementTrend(days);
+    return res.status(200).json({ data: trend, meta: { days } });
+  } catch (error) {
+    return handleError(res, error, 'Stock trend');
   }
 };
 

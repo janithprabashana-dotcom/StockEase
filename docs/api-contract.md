@@ -82,7 +82,9 @@ All stock routes need a staff or admin token.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/stock` | Stock levels, `?lowStock=true` for products at or below their reorder level |
+| GET | `/api/stock` | Stock levels, `?lowStock=true` for products at or below their reorder level, `?active=true\|false` |
+| GET | `/api/stock/summary` | Stock status counts and stock value for the dashboard |
+| GET | `/api/stock/trend` | Units in and out per day, `?days=` 1 to 90 (default 14) |
 | GET | `/api/stock/movements` | Ledger, filter with `productId` and `sourceType` (`manual`, `order`, `cancellation`) |
 | POST | `/api/stock/adjustments` | Manual change, body `{ productId, delta, reason }` |
 | POST | `/api/stock/movements/:id/reverse` | Undo a manual adjustment |
@@ -107,6 +109,44 @@ All list routes take `page` and `limit`.
   "meta": { "page": 1, "limit": 10, "total": 1 }
 }
 ```
+
+### GET /api/stock/summary
+
+```json
+{
+  "data": {
+    "products": 42,
+    "inStock": 35,
+    "lowStock": 5,
+    "outOfStock": 2,
+    "stockValue": 186500
+  }
+}
+```
+
+Only active products are counted.
+
+- `outOfStock`: quantity is 0
+- `lowStock`: quantity is above 0 and at or below `reorderLevel`
+- `inStock`: everything else
+
+The three always add up to `products`. `stockValue` is the sum of `price × quantity` in rupees, worked out when the request is made.
+
+Note that the `lowStock` filter on `GET /api/stock` includes out of stock products too, since both need reordering. `lowStock + outOfStock` from the summary matches `meta.total` of `GET /api/stock?lowStock=true&active=true`.
+
+### GET /api/stock/trend
+
+```json
+{
+  "data": [
+    { "date": "2026-12-29", "stockIn": 12, "stockOut": 5 },
+    { "date": "2026-12-30", "stockIn": 8, "stockOut": 3 }
+  ],
+  "meta": { "days": 2 }
+}
+```
+
+One entry per day, oldest first, ending today. Days use UTC and days with no movements come back as zeros. `stockIn` adds up the positive deltas and `stockOut` the negative ones (as a positive number). All movement types are included: manual changes, orders and cancellations.
 
 ### GET /api/stock/movements
 
