@@ -10,10 +10,30 @@ jest.mock('../src/models/Order', () => {
   return mockModel;
 });
 
+jest.mock('../src/models/Product', () => ({ find: jest.fn() }));
+
+jest.mock('../src/services/stock.service', () => ({
+  decrementForOrder: jest.fn(),
+  restoreForCancellation: jest.fn(),
+  emitStockChanged: jest.fn()
+}));
+
 const mongoose = require('mongoose');
 const Order = require('../src/models/Order');
+const Product = require('../src/models/Product');
+const stockService = require('../src/services/stock.service');
 const controller = require('../src/controllers/orderController');
-const adapters = require('../src/services/order.adapters');
+
+const catalogue = [
+  {
+    _id: '507f1f77bcf86cd799439021',
+    name: 'Tea',
+    skuNormalized: 'TEA-001',
+    price: 4.5,
+    quantity: 10,
+    active: true
+  }
+];
 
 function makeRes() {
   const res = {};
@@ -67,15 +87,12 @@ function makeSession() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  adapters.tempClearProducts();
-  adapters.tempSeedProduct({
-    _id: '507f1f77bcf86cd799439021',
-    name: 'Tea',
-    skuNormalized: 'TEA-001',
-    price: 4.5,
-    quantity: 10,
-    active: true
+  Product.find.mockImplementation(async (filter) => {
+    const ids = filter._id.$in.map(String);
+    return catalogue.filter((product) => ids.includes(product._id));
   });
+  stockService.decrementForOrder.mockResolvedValue([]);
+  stockService.restoreForCancellation.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -132,6 +149,9 @@ describe('placeOrder', () => {
     expect(res.body.data.total).toBe(9);
     expect(res.body.data.status).toBe('pending');
     expect(req._io.emitted.some((e) => e.event === 'order:created')).toBe(true);
+    expect(stockService.decrementForOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ session, actorId: req.user.id })
+    );
     expect(session.endSession).toHaveBeenCalled();
   });
 
@@ -378,6 +398,9 @@ describe('cancelOrder', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body.data.status).toBe('cancelled');
     expect(Order.findOneAndUpdate).toHaveBeenCalled();
+    expect(stockService.restoreForCancellation).toHaveBeenCalledWith(
+      expect.objectContaining({ session, items: updated.items })
+    );
     expect(session.endSession).toHaveBeenCalled();
   });
 

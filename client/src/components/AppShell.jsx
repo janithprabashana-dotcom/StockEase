@@ -15,11 +15,14 @@ function AppShell({ children }) {
     '/checkout': 'Place Order',
     '/my-orders': 'My Orders',
     '/staff/orders': 'Manage Orders',
+    '/staff/inventory': 'Inventory',
     '/profile': 'My Profile',
     '/admin/users': 'User Management',
   };
 
-  const pageTitle = pageTitles[location.pathname] || 'StockEase';
+  const pageTitle =
+    pageTitles[location.pathname] ||
+    (location.pathname.startsWith('/products/') ? 'Product Details' : 'StockEase');
 
   if (!user) {
     return (
