@@ -1,28 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Input from '../components/Input';
 import orderService from '../services/orderService';
-
-const TEMP_PRODUCTS = [
-  {
-    _id: '507f1f77bcf86cd799439021',
-    name: 'Wireless Mouse',
-    sku: 'WM-001',
-    price: 2500
-  },
-  {
-    _id: '507f1f77bcf86cd799439022',
-    name: 'USB-C Cable',
-    sku: 'UC-002',
-    price: 800
-  },
-  {
-    _id: '507f1f77bcf86cd799439023',
-    name: 'Laptop Stand',
-    sku: 'LS-003',
-    price: 4500
-  }
-];
+import productService from '../services/productService';
 
 function formatAmount(amount) {
   return `Rs. ${Number(amount || 0).toLocaleString('en-LK')}`;
@@ -30,9 +10,38 @@ function formatAmount(amount) {
 
 function Checkout() {
   const navigate = useNavigate();
+  const [products, setProducts] = useState([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
   const [quantities, setQuantities] = useState({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchProducts = async () => {
+      try {
+        const response = await productService.getProducts({ limit: 100 });
+        if (!cancelled) {
+          setProducts((response.data || []).filter((product) => product.inStock));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Unable to load products.');
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingProducts(false);
+        }
+      }
+    };
+
+    fetchProducts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleQuantityChange = (productId, value) => {
     setQuantities((prev) => ({
@@ -43,7 +52,7 @@ function Checkout() {
 
   const buildItems = () => {
     const items = [];
-    TEMP_PRODUCTS.forEach((product) => {
+    products.forEach((product) => {
       const raw = quantities[product._id];
       const qty = Number(raw);
       if (Number.isInteger(qty) && qty > 0) {
@@ -58,7 +67,7 @@ function Checkout() {
 
   const selectedItems = buildItems();
   const totalPreview = selectedItems.reduce((sum, item) => {
-    const product = TEMP_PRODUCTS.find((p) => p._id === item.productId);
+    const product = products.find((p) => p._id === item.productId);
     return sum + (product ? product.price * item.quantity : 0);
   }, 0);
 
@@ -93,7 +102,6 @@ function Checkout() {
           <h1>Place Order</h1>
           <p>Select products and quantities to create a new order.</p>
         </div>
-        <span className="sample-label">TEMP PRODUCT LIST</span>
       </div>
 
       {error && <p className="orders-message orders-error">{error}</p>}
@@ -102,60 +110,66 @@ function Checkout() {
         <div className="panel-heading">
           <div>
             <h2>Available Products</h2>
-            <p>Product list will connect to the Products module when available.</p>
+            <p>Products that are currently in stock.</p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="table-wrapper">
-            <table className="orders-table">
-              <thead>
-                <tr>
-                  <th>PRODUCT</th>
-                  <th>SKU</th>
-                  <th>UNIT PRICE</th>
-                  <th>QUANTITY</th>
-                </tr>
-              </thead>
-              <tbody>
-                {TEMP_PRODUCTS.map((product) => (
-                  <tr key={product._id}>
-                    <td>{product.name}</td>
-                    <td>{product.sku}</td>
-                    <td>{formatAmount(product.price)}</td>
-                    <td>
-                      <Input
-                        label={`Quantity for ${product.name}`}
-                        type="number"
-                        name={`qty-${product._id}`}
-                        value={quantities[product._id] || ''}
-                        onChange={(e) =>
-                          handleQuantityChange(product._id, e.target.value)
-                        }
-                        placeholder="0"
-                      />
-                    </td>
+        {loadingProducts ? (
+          <p className="orders-message">Loading products...</p>
+        ) : products.length === 0 ? (
+          <p className="orders-message">No products are available right now.</p>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <div className="table-wrapper">
+              <table className="orders-table">
+                <thead>
+                  <tr>
+                    <th>PRODUCT</th>
+                    <th>SKU</th>
+                    <th>UNIT PRICE</th>
+                    <th>QUANTITY</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="order-detail-total">
-            <span>Estimated Total</span>
-            <strong>{formatAmount(totalPreview)}</strong>
-          </div>
-
-          <div className="order-detail-actions">
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={submitting}
-            >
-              {submitting ? 'Placing Order...' : 'Place Order'}
-            </button>
-          </div>
-        </form>
+                </thead>
+                <tbody>
+                  {products.map((product) => (
+                    <tr key={product._id}>
+                      <td>{product.name}</td>
+                      <td>{product.sku}</td>
+                      <td>{formatAmount(product.price)}</td>
+                      <td>
+                        <Input
+                          label={`Quantity for ${product.name}`}
+                          type="number"
+                          name={`qty-${product._id}`}
+                          value={quantities[product._id] || ''}
+                          onChange={(e) =>
+                            handleQuantityChange(product._id, e.target.value)
+                          }
+                          placeholder="0"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+  
+            <div className="order-detail-total">
+              <span>Estimated Total</span>
+              <strong>{formatAmount(totalPreview)}</strong>
+            </div>
+  
+            <div className="order-detail-actions">
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={submitting}
+              >
+                {submitting ? 'Placing Order...' : 'Place Order'}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </section>
   );
