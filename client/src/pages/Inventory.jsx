@@ -21,6 +21,7 @@ function Inventory() {
   const [selected, setSelected] = useState(null);
   const [adjustment, setAdjustment] = useState(emptyAdjustment);
   const [saving, setSaving] = useState(false);
+  const [reversingId, setReversingId] = useState(null);
 
   const reload = () => setReloadKey((key) => key + 1);
 
@@ -116,11 +117,14 @@ function Inventory() {
     setMessage('');
 
     try {
+      setReversingId(movement._id);
       await stockService.reverseMovement(movement._id);
       setMessage('Adjustment reversed.');
       reload();
     } catch (err) {
       setError(err.message || 'Unable to reverse the adjustment.');
+    } finally {
+      setReversingId(null);
     }
   };
 
@@ -275,7 +279,7 @@ function Inventory() {
         </div>
       </section>
 
-      <StockMovements reloadKey={reloadKey} onReverse={handleReverse} />
+      <StockMovements reloadKey={reloadKey} reversingId={reversingId} onReverse={handleReverse} />
     </section>
   );
 }

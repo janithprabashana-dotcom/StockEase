@@ -160,7 +160,8 @@ function InventoryChart({ trend }) {
           <circle key={`stock-${index}`} cx={point.x} cy={point.y} r="3.5" fill="#6688ed" stroke="white" strokeWidth="2" />
         ))}
 
-        {trend.map((day, index) => (
+        {/* Every other day, so the labels stay readable on small screens */}
+        {trend.map((day, index) => (trend.length - 1 - index) % 2 === 0 && (
           <text
             key={day.date}
             x={stockPoints[index].x}

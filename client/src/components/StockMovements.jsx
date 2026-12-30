@@ -20,7 +20,7 @@ function canReverse(movement) {
   return movement.sourceType === 'manual' && !movement.sourceId;
 }
 
-function StockMovements({ reloadKey, onReverse }) {
+function StockMovements({ reloadKey, reversingId, onReverse }) {
   const [movements, setMovements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -121,6 +121,7 @@ function StockMovements({ reloadKey, onReverse }) {
                         type="button"
                         className="btn btn-secondary"
                         onClick={() => onReverse(movement)}
+                        disabled={reversingId === movement._id}
                       >
                         Reverse
                       </button>
