@@ -21,10 +21,12 @@ import StaffOrders from './pages/StaffOrders';
 import ProductManagement from './pages/ProductManagement';
 import ProductCatalogue from './pages/ProductCatalogue';
 import ProductDetail from './pages/ProductDetail';
+import Inventory from './pages/Inventory';
 
 import './App.css';
 import './styles/orders.css';
 import './styles/products.css';
+import './styles/stock.css';
 
 const inventoryData = [
   { month: 'Jan', stock: 38, sales: 25 },
@@ -524,6 +526,7 @@ function App() {
 
             <Route element={<ProtectedRoute allowedRoles={['staff', 'admin']} />}>
               <Route path="/staff/orders" element={<StaffOrders />} />
+              <Route path="/staff/inventory" element={<Inventory />} />
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
