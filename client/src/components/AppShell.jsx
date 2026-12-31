@@ -11,6 +11,7 @@ function AppShell({ children }) {
   const pageTitles = {
     '/': 'Dashboard',
     '/products': 'Products',
+    '/staff/categories': 'Categories',
     '/orders': 'Orders',
     '/checkout': 'Place Order',
     '/my-orders': 'My Orders',

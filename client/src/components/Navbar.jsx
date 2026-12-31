@@ -45,6 +45,13 @@ function Navbar() {
             <span>Products</span>
           </NavLink>
 
+          {user.role !== 'customer' && (
+            <NavLink to="/staff/categories" className={navClass}>
+              <span className="sidebar-icon">◫</span>
+              <span>Categories</span>
+            </NavLink>
+          )}
+
           <NavLink to="/orders" className={navClass}>
             <span className="sidebar-icon">▤</span>
             <span>{user.role === 'customer' ? 'My Orders' : 'Manage Orders'}</span>

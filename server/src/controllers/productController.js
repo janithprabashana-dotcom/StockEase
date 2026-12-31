@@ -4,6 +4,7 @@ const {
   normalizeSku,
   validateProductInput
 } = require('../services/product.validator');
+const { isActiveCategory } = require('../services/category.service');
 const parsePagination = require('../utils/pagination');
 
 function isStaff(user) {
@@ -61,6 +62,15 @@ function duplicateSku(res) {
     error: {
       code: 'DUPLICATE_SKU',
       message: 'A product with this SKU already exists.'
+    }
+  });
+}
+
+function invalidCategory(res) {
+  return res.status(422).json({
+    error: {
+      code: 'INVALID_CATEGORY',
+      message: 'The selected category does not exist or is inactive.'
     }
   });
 }
@@ -146,6 +156,10 @@ exports.createProduct = async (req, res) => {
   const { name, sku, categoryId, supplierId, price, reorderLevel, active } = req.body;
 
   try {
+    if (!(await isActiveCategory(categoryId))) {
+      return invalidCategory(res);
+    }
+
     const product = await Product.create({
       name: name.trim(),
       skuNormalized: normalizeSku(sku),
@@ -199,6 +213,10 @@ exports.updateProduct = async (req, res) => {
   }
 
   try {
+    if (fields.categoryId !== undefined && !(await isActiveCategory(fields.categoryId))) {
+      return invalidCategory(res);
+    }
+
     const product = await Product.findByIdAndUpdate(req.params.id, update, {
       returnDocument: 'after',
       runValidators: true

@@ -3,6 +3,90 @@
 Success responses are `{ "data": ..., "meta": ... }` and errors are
 `{ "error": { "code", "message", "details" } }`.
 
+## Errors on any route
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `INVALID_JSON` | the body isn't valid JSON |
+| 4xx | `BAD_REQUEST` | other requests Express can't read, like a body that is too large (413) |
+| 500 | `INTERNAL` | an unexpected error no route handled |
+
+## Realtime Events
+
+| Event | Sent to | Payload | When |
+| --- | --- | --- | --- |
+| `category:changed` | `role:staff` and `role:admin` rooms, never customers | the category, same shape as `GET /api/categories/:id` | after a category is created, updated, deactivated or reactivated |
+
+`product:changed` is described under Products.
+
+`category:changed` is sent after the change is saved. The client doesn't apply the payload, it loads the affected data again, and does the same when the socket reconnects.
+
+The dashboard's Active Categories card uses `meta.total` from `GET /api/categories?limit=1`. The total including inactive ones comes from the same request with `includeInactive=true`.
+
+## Categories (M2)
+
+All category routes need a staff or admin token.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/categories` | Active categories, `?includeInactive=true` for all of them |
+| GET | `/api/categories/:id` | One category, active or inactive |
+| POST | `/api/categories` | Create, body `{ name, description? }` |
+| PATCH | `/api/categories/:id` | Change `name` or `description`, or reactivate with `active: true` |
+| DELETE | `/api/categories/:id` | Deactivates the category if no product uses it |
+
+### GET /api/categories
+
+Query: `page` (default 1), `limit` (default 10, max 100), `includeInactive` (`true` or `false`, default `false`). Sorted by name.
+
+```json
+{
+  "data": [
+    {
+      "_id": "665e10...",
+      "name": "Drinks",
+      "description": "Hot and cold drinks",
+      "active": true,
+      "productCount": 3,
+      "createdAt": "2026-12-30T10:15:00.000Z",
+      "updatedAt": "2026-12-30T10:15:00.000Z"
+    }
+  ],
+  "meta": { "page": 1, "limit": 10, "total": 1 }
+}
+```
+
+The other routes return one category in the same shape as `{ "data": { ... } }`. `productCount` includes inactive products.
+
+### POST and PATCH
+
+```json
+{ "name": "Drinks", "description": "Hot and cold drinks" }
+```
+
+`name` is required on create, up to 60 characters. `description` is optional, up to 300 characters, and `""` clears it. Active categories need different names, ignoring case and extra spaces, so `Drinks` and ` drinks ` are the same. Deactivating a category frees its name.
+
+PATCH also takes `{ "active": true }` to reactivate a category. If an active category has taken the name since, it returns `409 DUPLICATE_CATEGORY` and the category stays inactive. Send a new `name` with it to rename and reactivate together. `active: false` is rejected, use DELETE.
+
+### DELETE /api/categories/:id
+
+Sets `active` to `false` and returns the category. The record is kept. If any product (active or inactive) uses the category it returns `409` and changes nothing. Repeating it on an inactive category returns `200` again. (Pending tutor confirmation.)
+
+### Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | blank or too long name, too long description, a field that can't be set, malformed id, bad `includeInactive` |
+| 401 | `UNAUTHORIZED` | missing or invalid token |
+| 403 | `FORBIDDEN` | logged in as a customer |
+| 404 | `NOT_FOUND` | category doesn't exist |
+| 409 | `DUPLICATE_CATEGORY` | another active category has that name |
+| 409 | `CATEGORY_IN_USE` | products still use the category |
+
+### Used by the product form
+
+`categoryService.getActiveCategories()` in `client/src/services/categoryService.js` returns every active category for a dropdown.
+
 ## Products (M1)
 
 | Method | Path | Access |
@@ -69,8 +153,9 @@ Sets `active` to `false` instead of deleting, since orders and stock movements r
 | 400 | `VALIDATION_ERROR` | missing name/SKU, bad ids, negative price, non integer reorder level, or a field that can't be set like `quantity` |
 | 404 | `NOT_FOUND` | product doesn't exist, or is inactive and the user isn't staff |
 | 409 | `DUPLICATE_SKU` | another product already has that SKU |
+| 422 | `INVALID_CATEGORY` | `categoryId` doesn't exist or is inactive |
 
-Category and supplier ids are only checked for format for now. Existence checks will be added once the categories and suppliers modules are merged.
+`categoryId` must belong to an active category, on create and whenever PATCH includes it. Supplier ids are only checked for format until the suppliers module is merged.
 
 `product:changed` is emitted to everyone with the public product data after create, update and deactivate.
 

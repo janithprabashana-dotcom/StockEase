@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
+
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Input from '../components/Input';
+import useLiveRefresh from '../hooks/useLiveRefresh';
+import categoryService from '../services/categoryService';
 import productService from '../services/productService';
 import { getSocket } from '../services/socket';
+
+const CATEGORY_EVENTS = ['category:changed'];
 
 const emptyForm = {
   name: '',
@@ -87,6 +92,34 @@ function ProductManagement() {
     };
   }, []);
 
+  const [categories, setCategories] = useState([]);
+  const [categoryKey, setCategoryKey] = useState(0);
+  const reloadCategories = useCallback(() => setCategoryKey((key) => key + 1), []);
+  useLiveRefresh(CATEGORY_EVENTS, reloadCategories);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    categoryService
+      .getActiveCategories()
+      .then((result) => {
+        if (!cancelled) setCategories(result);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || 'Unable to load categories.');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [categoryKey]);
+
+  // Blank when the product's category is missing from the list, so the form
+  // asks for a valid one
+  const selectedCategoryId = categories.some((category) => category._id === form.categoryId)
+    ? form.categoryId
+    : '';
+
   const updateField = (event) => {
     setForm({ ...form, [event.target.name]: event.target.value });
   };
@@ -123,7 +156,7 @@ function ProductManagement() {
     const data = {
       name: form.name,
       sku: form.sku,
-      categoryId: form.categoryId.trim(),
+      categoryId: selectedCategoryId,
       price: Number(form.price),
       reorderLevel: Number(form.reorderLevel || 0)
     };
@@ -208,13 +241,21 @@ function ProductManagement() {
           <form onSubmit={handleSubmit} className="product-form">
             <Input label="Name" name="name" value={form.name} onChange={updateField} required />
             <Input label="SKU" name="sku" value={form.sku} onChange={updateField} required />
-            <Input
-              label="Category ID"
-              name="categoryId"
-              value={form.categoryId}
-              onChange={updateField}
-              required
-            />
+            <div className="form-group">
+              <label htmlFor="categoryId">Category</label>
+              <select
+                id="categoryId"
+                name="categoryId"
+                value={selectedCategoryId}
+                onChange={updateField}
+                required
+              >
+                <option value="">Select a category</option>
+                {categories.map((category) => (
+                  <option key={category._id} value={category._id}>{category.name}</option>
+                ))}
+              </select>
+            </div>
             <Input
               label="Supplier ID (optional)"
               name="supplierId"
