@@ -71,19 +71,18 @@ function MyOrders() {
     const socket = getSocket();
     if (!socket) return undefined;
 
-    const handleOrderCreated = () => {
-      fetchOrders();
-    };
-    const handleOrderStatusChanged = () => {
+    const refresh = () => {
       fetchOrders();
     };
 
-    socket.on('order:created', handleOrderCreated);
-    socket.on('order:statusChanged', handleOrderStatusChanged);
+    socket.on('order:created', refresh);
+    socket.on('order:statusChanged', refresh);
+    socket.on('connect', refresh);
 
     return () => {
-      socket.off('order:created', handleOrderCreated);
-      socket.off('order:statusChanged', handleOrderStatusChanged);
+      socket.off('order:created', refresh);
+      socket.off('order:statusChanged', refresh);
+      socket.off('connect', refresh);
     };
   }, [fetchOrders]);
 

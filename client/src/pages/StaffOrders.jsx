@@ -80,10 +80,12 @@ function StaffOrders() {
 
     socket.on('order:created', refresh);
     socket.on('order:statusChanged', refresh);
+    socket.on('connect', refresh);
 
     return () => {
       socket.off('order:created', refresh);
       socket.off('order:statusChanged', refresh);
+      socket.off('connect', refresh);
     };
   }, [fetchOrders]);
 
