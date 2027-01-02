@@ -1,0 +1,45 @@
+.stock-status.ok {
+  background: #e9f8f0;
+  color: #16845e;
+}
+
+.stock-delta {
+  font-weight: 750;
+}
+
+.stock-delta.up {
+  color: #16845e;
+}
+
+.stock-delta.down {
+  color: #c84e60;
+}
+
+.row-inactive td {
+  opacity: 0.6;
+}
+
+.form-span {
+  grid-column: 1 / -1;
+}
+
+.form-select {
+  width: 100%;
+  min-height: 43px;
+  padding: 11px 14px;
+  color: var(--text);
+  background: #fbfcff;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.checkbox-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #52627e;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}

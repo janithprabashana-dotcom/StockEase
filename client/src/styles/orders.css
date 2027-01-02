@@ -1,0 +1,60 @@
+.order-status.cancelled {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.orders-message.orders-success {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.orders-message.orders-error {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.order-detail {
+  margin-top: 20px;
+}
+
+.order-detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.order-detail-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 0 4px;
+  font-size: 1rem;
+  color: #334155;
+}
+
+.order-detail-total strong {
+  font-size: 1.25rem;
+  color: #1e293b;
+}
+
+.order-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 0.85rem;
+  color: #64748b;
+  padding: 8px 0 4px;
+}
+
+.order-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+}
