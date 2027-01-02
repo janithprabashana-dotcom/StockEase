@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const request = require('supertest');
 const db = require('./helpers/db');
+const Category = require('../src/models/Category');
 const Product = require('../src/models/Product');
 
 jest.mock('../src/middleware/authenticateJWT', () => {
@@ -41,6 +42,10 @@ beforeAll(async () => {
   await db.connect();
   await Product.init();
 }, 120000);
+
+beforeEach(async () => {
+  await Category.create({ _id: categoryId, name: 'Tea', nameNormalized: 'tea' });
+});
 
 afterEach(async () => {
   await db.clear();
@@ -97,6 +102,50 @@ describe('POST /api/products', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.details).toContain(message);
+  });
+});
+
+describe('category checks', () => {
+  const invalidCategory = {
+    error: {
+      code: 'INVALID_CATEGORY',
+      message: 'The selected category does not exist or is inactive.'
+    }
+  };
+
+  test('returns 422 when creating with a deactivated category', async () => {
+    await Category.updateOne({ _id: categoryId }, { active: false });
+    const res = await createProduct();
+
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual(invalidCategory);
+    expect(await Product.countDocuments()).toBe(0);
+  });
+
+  test('returns 422 when creating with an unknown category', async () => {
+    const res = await createProduct({ categoryId: new mongoose.Types.ObjectId().toString() });
+    expect(res.status).toBe(422);
+  });
+
+  test('returns 422 when moving a product to a deactivated category', async () => {
+    const { _id } = (await createProduct()).body.data;
+    const old = await Category.create({ name: 'Old', nameNormalized: 'old', active: false });
+    const res = await asRole(request(app).patch(`/api/products/${_id}`), 'staff')
+      .send({ categoryId: old._id.toString() });
+
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual(invalidCategory);
+    expect(String((await Product.findById(_id)).categoryId)).toBe(categoryId);
+  });
+
+  test('a product can move to another active category', async () => {
+    const { _id } = (await createProduct()).body.data;
+    const other = await Category.create({ name: 'Coffee', nameNormalized: 'coffee' });
+    const res = await asRole(request(app).patch(`/api/products/${_id}`), 'staff')
+      .send({ categoryId: other._id.toString() });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.categoryId).toBe(other._id.toString());
   });
 });
 
