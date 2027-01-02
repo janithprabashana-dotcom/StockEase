@@ -37,6 +37,23 @@
   column-gap: 18px;
 }
 
+.product-form select {
+  width: 100%;
+  min-height: 43px;
+  padding: 11px 14px;
+  color: var(--text);
+  background: #fbfcff;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.product-form select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(85, 121, 232, 0.1);
+}
+
 .product-form .order-detail-actions {
   grid-column: 1 / -1;
 }

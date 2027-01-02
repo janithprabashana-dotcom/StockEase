@@ -1,0 +1,75 @@
+.orders-table .category-description {
+  min-width: 180px;
+  max-width: 340px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.orders-table .category-name {
+  max-width: 260px;
+  color: #465575;
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.category-warning {
+  margin: 0;
+  padding: 12px 14px;
+  color: #a66b12;
+  background: var(--warning-light);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.category-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* .list-filters stretches its inputs, which is too wide for a checkbox */
+.list-filters .category-toggle input {
+  flex: none;
+  min-height: auto;
+}
+
+.live-indicator.category-offline i {
+  background: #e39a48;
+  box-shadow: 0 0 0 4px rgba(227, 154, 72, 0.12);
+}
+
+.metric-retry {
+  padding: 0;
+  color: var(--primary);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Staff see a fifth card. Three cards over two fills both rows, and doesn't make
+   the other cards narrower than they were. */
+@media (min-width: 1151px) {
+  .metrics-grid:has(> :nth-child(5):last-child) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .metrics-grid:has(> :nth-child(5):last-child) > * {
+    grid-column: span 2;
+  }
+
+  .metrics-grid:has(> :nth-child(5):last-child) > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+@media (min-width: 381px) and (max-width: 1150px) {
+  .metrics-grid > :nth-child(5):last-child {
+    grid-column: 1 / -1;
+  }
+}
